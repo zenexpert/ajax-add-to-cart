@@ -41,7 +41,7 @@ class ajax_add_to_cart_observer extends base
                 }
             }
 
-            $js_file = DIR_FS_CATALOG . $this->getZcPluginDir() . DIR_WS_TEMPLATES . 'default/jscript/ajax_add_to_cart_jscript.php';
+            $js_file = $this->getZcPluginDir() . DIR_WS_TEMPLATES . 'default/jscript/ajax_add_to_cart_jscript.php';
             if (file_exists($js_file)) {
                 require $js_file;
             }
