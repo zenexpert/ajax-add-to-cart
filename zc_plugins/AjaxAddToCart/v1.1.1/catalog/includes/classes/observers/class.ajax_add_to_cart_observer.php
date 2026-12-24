@@ -1,5 +1,12 @@
 <?php
+
 declare(strict_types=1);
+
+/**
+ * Part of Ajax Add To Cart plugin
+ * @version 1.1.1
+ * @updated 22/12/2026
+ */
 
 if (!defined('IS_ADMIN_FLAG')) {
     die('Illegal Access');
@@ -36,7 +43,7 @@ class ajax_add_to_cart_observer extends base
 
             if (isset($template) && is_object($template)) {
                 $stylesheet_dir = $template->get_template_dir($stylesheet, DIR_WS_TEMPLATE, $current_page_base, 'css') . '/' . $stylesheet;
-                if (!str_contains($stylesheet_dir, $this->getZcPluginDir()) && file_exists(DIR_FS_CATALOG . $stylesheet_dir)) {
+                if (file_exists(DIR_FS_CATALOG . $stylesheet_dir) && !str_contains($stylesheet_dir, $this->getZcPluginDir())) {
                     echo '<link rel="stylesheet" href="' . $stylesheet_dir . '">' . "\n";
                 }
             }
@@ -84,7 +91,7 @@ class ajax_add_to_cart_observer extends base
                         // Multiple Products via Checkboxes (Key = sequential array index, Value = Product ID)
                         elseif (is_numeric($v) && (int)$v > 0) {
                             $qty = 1;
-                            if (isset($_POST['cart_quantity']) && is_array($_POST['cart_quantity']) && isset($_POST['cart_quantity'][$v])) {
+                            if (isset($_POST['cart_quantity'][$v]) && is_array($_POST['cart_quantity'])) {
                                 $qty = (float)$_POST['cart_quantity'][$v];
                             }
                             if ($qty > 0) {
@@ -134,9 +141,9 @@ class ajax_add_to_cart_observer extends base
 
                 if ($target_pID > 0) {
                     // Check switch for showing QTY on this specific product
-                    $show_qty = function_exists('zen_get_show_product_switch') ? zen_get_show_product_switch($target_pID, 'in_cart_qty') : 1;
+                    $show_qty = function_exists('zen_get_show_product_switch') ? (int)zen_get_show_product_switch($target_pID, 'in_cart_qty') : 1;
 
-                    if ($show_qty == 1) {
+                    if ($show_qty === 1) {
                         // Sums up all attributes natively
                         $qty = $_SESSION['cart']->in_cart_mixed($target_pID);
 
@@ -162,7 +169,7 @@ class ajax_add_to_cart_observer extends base
                 'success' => $success,
                 'messages' => $messages,
                 'cartCount' => isset($_SESSION['cart']) ? (int)$_SESSION['cart']->count_contents() : 0,
-                'cartTotal' => $this->toPlainText((string)$cartTotalFormatted),
+                'cartTotal' => $this->toPlainText($cartTotalFormatted),
                 'sideboxHtml' => $sideboxData['html'],
                 'sideboxColumn' => $sideboxData['column'],
                 'columnBoxes' => $sideboxData['columnBoxes'],
@@ -176,7 +183,9 @@ class ajax_add_to_cart_observer extends base
             $this->sanitizeAjaxResponse($response);
 
             while (ob_get_level() > 0) {
-                if (!@ob_end_clean()) break;
+                if (!@ob_end_clean()) {
+                    break;
+                }
             }
 
             header('Content-Type: application/json; charset=utf-8');
@@ -203,18 +212,18 @@ class ajax_add_to_cart_observer extends base
         }
 
         global $session_started, $template, $messageStack;
-        if (empty($session_started) || !isset($template) || !is_object($template) || !isset($messageStack) || !is_object($messageStack)) {
+        if (!isset($template, $messageStack) || empty($session_started) || !is_object($template) || !is_object($messageStack)) {
             return false;
         }
 
         $action = (isset($_GET['action']) && is_string($_GET['action'])) ? $_GET['action'] : '';
-        $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+        $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 
         if ($action === 'buy_now') {
             return $method === 'GET' && !empty($_GET['products_id']);
         }
 
-        if (!in_array($action, ['add_product', 'multiple_products_add_product'], true) || $method !== 'POST') {
+        if ($method !== 'POST' || !in_array($action, ['add_product', 'multiple_products_add_product'], true)) {
             return false;
         }
 
@@ -274,7 +283,7 @@ class ajax_add_to_cart_observer extends base
                 $column_box_default = 'tpl_box_default_left.php';
                 $column_width = defined('BOX_WIDTH_LEFT') ? BOX_WIDTH_LEFT : '150';
 
-                $tDir = isset($template_dir) ? $template_dir : 'default';
+                $tDir = $template_dir ?? 'default';
 
                 $layout_sql = "SELECT layout_box_location, layout_box_status FROM " . TABLE_LAYOUT_BOXES . "
                                WHERE layout_box_name = 'shopping_cart.php' AND layout_template = '" . zen_db_input($tDir) . "' LIMIT 1";
@@ -300,7 +309,7 @@ class ajax_add_to_cart_observer extends base
                 $my_location = (int)$layout_check->fields['layout_box_location'];
                 if ($my_location === 1) {
                     $column_box_default = 'tpl_box_default_right.php';
-                    $column_width = defined('BOX_WIDTH_RIGHT') ? BOX_WIDTH_RIGHT : '150';
+                    $column_width = $tplSetting->BOX_WIDTH_RIGHT === '' ? '150' : (int)$tplSetting->BOX_WIDTH_RIGHT;
                     $sideboxColumn = 'right';
                 }
 
@@ -308,7 +317,7 @@ class ajax_add_to_cart_observer extends base
                                   WHERE layout_template = '" . zen_db_input($tDir) . " '
                                   AND layout_box_location = " . $my_location . "
                                   AND layout_box_status = 1
-                                  ORDER BY layout_box_sort_order ASC";
+                                  ORDER BY layout_box_sort_order";
                 $all_boxes = $db->Execute($all_boxes_sql);
                 foreach ($all_boxes as $box) {
                     $columnBoxes[] = '#' . str_replace(['_', '.php'], '', $box['layout_box_name']);
@@ -367,6 +376,9 @@ class ajax_add_to_cart_observer extends base
         return $this->renderHeaderSnippet($snippet);
     }
 
+    /**
+     * @return string
+     */
     public function locateHeaderTemplateFile(): string
     {
         global $template, $current_page_base;
@@ -508,7 +520,8 @@ class ajax_add_to_cart_observer extends base
     }
 
     /**
-     * @param list<array{source: string, layout: string}> $snippets
+     * @param  list<array{source: string, layout: string}>  $snippets
+     * @throws \Detection\Exception\MobileDetectException
      */
     public function selectActiveHeaderSnippet(array $snippets, ?string $layout = null): string
     {
@@ -536,6 +549,10 @@ class ajax_add_to_cart_observer extends base
         return $snippets[count($snippets) - 1]['source'];
     }
 
+    /**
+     * @param  string  $snippet
+     * @return string
+     */
     public function renderHeaderSnippet(string $snippet): string
     {
         if (!isset($_SESSION['cart']) || !is_object($_SESSION['cart']) || (int)$_SESSION['cart']->count_contents() === 0) {
@@ -682,11 +699,12 @@ class ajax_add_to_cart_observer extends base
     }
 
     /**
-     * @param array<int, mixed> $tokens
-     * @param list<int|string> $terminators
+     * @param  array<int, mixed>  $tokens
+     * @param  int  $i
+     * @param  list<int|string>  $terminators
      * @return mixed
      */
-    private function evalAllowedExpression(array $tokens, int &$i, array $terminators)
+    private function evalAllowedExpression(array $tokens, int &$i, array $terminators): mixed
     {
         $this->skipWhitespaceComments($tokens, $i);
         if ($i >= count($tokens) || $this->tokenIsTerminator($tokens[$i], $terminators)) {
@@ -726,10 +744,11 @@ class ajax_add_to_cart_observer extends base
     }
 
     /**
-     * @param array<int, mixed> $tokens
+     * @param  array<int, mixed>  $tokens
+     * @param  int  $i
      * @return mixed
      */
-    private function evalAllowedPrimary(array $tokens, int &$i)
+    private function evalAllowedPrimary(array $tokens, int &$i): mixed
     {
         $this->skipWhitespaceComments($tokens, $i);
         if ($i >= count($tokens)) {
@@ -790,10 +809,12 @@ class ajax_add_to_cart_observer extends base
     }
 
     /**
-     * @param array<int, mixed> $tokens
+     * @param  string  $id
+     * @param  array<int, mixed>  $tokens
+     * @param  int  $i
      * @return mixed
      */
-    private function evalAllowedFunction(string $id, array $tokens, int &$i)
+    private function evalAllowedFunction(string $id, array $tokens, int &$i): mixed
     {
         $allowed = [
             'zen_href_link' => true,
@@ -842,10 +863,11 @@ class ajax_add_to_cart_observer extends base
     }
 
     /**
-     * @param array<int, mixed> $tokens
+     * @param  array<int, mixed>  $tokens
+     * @param  int  $i
      * @return mixed
      */
-    private function evalAllowedVariable(array $tokens, int &$i)
+    private function evalAllowedVariable(array $tokens, int &$i): mixed
     {
         $var = is_array($tokens[$i]) ? $tokens[$i][1] : '';
         $i++;
@@ -1049,10 +1071,11 @@ class ajax_add_to_cart_observer extends base
     }
 
     /**
-     * @param mixed $token
-     * @param list<int|string> $terminators
+     * @param  mixed  $token
+     * @param  list<int|string>  $terminators
+     * @return bool
      */
-    private function tokenIsTerminator($token, array $terminators): bool
+    private function tokenIsTerminator(mixed $token, array $terminators): bool
     {
         $name = is_array($token) ? $token[0] : $token;
         $text = is_array($token) ? $token[1] : $token;
@@ -1064,6 +1087,10 @@ class ajax_add_to_cart_observer extends base
         return false;
     }
 
+    /**
+     * @param  string  $text
+     * @return string
+     */
     private function unquotePhpString(string $text): string
     {
         if ($text === '' || ($text[0] !== "'" && $text[0] !== '"')) {
@@ -1077,9 +1104,10 @@ class ajax_add_to_cart_observer extends base
     }
 
     /**
-     * @param mixed $value
+     * @param  mixed  $value
+     * @return string
      */
-    private function stringifyRendered($value): string
+    private function stringifyRendered(mixed $value): string
     {
         if ($value === null || is_bool($value)) {
             return $value ? '1' : '';
@@ -1090,6 +1118,10 @@ class ajax_add_to_cart_observer extends base
         return '';
     }
 
+    /**
+     * @return string
+     * @throws \Detection\Exception\MobileDetectException
+     */
     public function currentHeaderLayout(): string
     {
         global $detect;
@@ -1106,8 +1138,8 @@ class ajax_add_to_cart_observer extends base
         }
 
         if (isset($detect) && is_object($detect)) {
-            $isMobile = method_exists($detect, 'isMobile') ? (bool)$detect->isMobile() : false;
-            $isTablet = method_exists($detect, 'isTablet') ? (bool)$detect->isTablet() : false;
+            $isMobile = method_exists($detect, 'isMobile') && $detect->isMobile();
+            $isTablet = method_exists($detect, 'isTablet') && $detect->isTablet();
             if ($isMobile && !$isTablet) {
                 return 'mobile';
             }
@@ -1212,15 +1244,13 @@ class ajax_add_to_cart_observer extends base
         $body = $this->tokensToString($tokens, $bodyContentStart, $bodyEnd);
         $full = $this->tokensToString($tokens, $ifIndex, $endIndex);
 
-        return [
-            'condition' => $condition,
-            'body' => $body,
-            'full' => $full,
-            'bodyStartIndex' => $bodyStartIndex,
-            'endIndex' => $endIndex,
-        ];
+        return compact('condition', 'body', 'full', 'bodyStartIndex', 'endIndex');
     }
 
+    /**
+     * @param  string  $code
+     * @return bool
+     */
     private function snippetLooksLikeCartOrCheckout(string $code): bool
     {
         return (bool)preg_match(
@@ -1249,9 +1279,10 @@ class ajax_add_to_cart_observer extends base
     }
 
     /**
-     * @param mixed $token
+     * @param  mixed  $token
+     * @return bool
      */
-    private function isIgnorableToken($token): bool
+    private function isIgnorableToken(mixed $token): bool
     {
         if (!is_array($token)) {
             return false;
@@ -1259,6 +1290,9 @@ class ajax_add_to_cart_observer extends base
         return in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT, T_OPEN_TAG, T_CLOSE_TAG], true);
     }
 
+    /**
+     * @return string
+     */
     public function getZcPluginDir(): string
     {
         return $this->zcPluginDir;
